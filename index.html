@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3 AI 同時質問ツール</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: #f7f7f5;
+    color: #1a1a1a;
+    margin: 0;
+    padding: 40px 20px;
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+  .container {
+    max-width: 620px;
+    margin: 0 auto;
+    background: white;
+    border-radius: 12px;
+    padding: 32px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+  .subtitle { font-size: 13px; color: #666; margin: 0 0 24px; }
+  textarea {
+    width: 100%;
+    min-height: 130px;
+    padding: 14px;
+    font-family: inherit;
+    font-size: 15px;
+    line-height: 1.6;
+    border-radius: 8px;
+    border: 1px solid #ddd;
+    resize: vertical;
+    outline: none;
+  }
+  textarea:focus { border-color: #888; }
+  .checkbox-row {
+    display: flex;
+    gap: 18px;
+    margin-top: 18px;
+    padding: 14px 16px;
+    background: #f7f7f5;
+    border-radius: 8px;
+  }
+  .checkbox-row label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .mode-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .mode-row label {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 13.5px;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s;
+  }
+  .mode-row label:hover { border-color: #aaa; background: #fafaf8; }
+  .mode-row input[type="radio"] { margin: 0; }
+  .mode-row input[type="radio"]:checked + .mode-label-text { font-weight: 500; }
+  .mode-row label:has(input:checked) { border-color: #1a1a1a; background: #fafaf8; }
+  button {
+    width: 100%;
+    margin-top: 14px;
+    padding: 13px 20px;
+    font-size: 15px;
+    font-weight: 500;
+    font-family: inherit;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background: #1a1a1a;
+    color: white;
+    transition: background 0.15s, transform 0.05s;
+  }
+  button:hover { background: #333; }
+  button:active { transform: scale(0.995); }
+  .hint { margin-top: 8px; font-size: 12px; color: #888; text-align: center; }
+  .status {
+    margin-top: 14px;
+    font-size: 13px;
+    min-height: 20px;
+    text-align: center;
+    line-height: 1.6;
+  }
+  .info {
+    margin-top: 22px;
+    padding: 14px 16px;
+    background: #f0f6fb;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: #444;
+    line-height: 1.7;
+  }
+  .info b { color: #1a1a1a; }
+  .warn {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: #fff5e6;
+    border-left: 3px solid #d97706;
+    border-radius: 4px;
+    font-size: 12.5px;
+    color: #5a3a00;
+    line-height: 1.7;
+  }
+  kbd {
+    font-family: inherit;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>3つのAIに同時に質問</h1>
+  <p class="subtitle">Claude / ChatGPT / Gemini を一度に開く</p>
+
+  <textarea id="q" placeholder="ここに質問を入力..." autofocus></textarea>
+
+  <div class="checkbox-row">
+    <label><input type="checkbox" id="cb-claude" checked> Claude</label>
+    <label><input type="checkbox" id="cb-gpt" checked> ChatGPT</label>
+    <label><input type="checkbox" id="cb-gemini" checked> Gemini</label>
+  </div>
+
+  <div class="mode-row">
+    <label><input type="radio" name="mode" value="tab" checked> <span class="mode-label-text">タブで開く</span></label>
+    <label><input type="radio" name="mode" value="split"> <span class="mode-label-text">分割ウィンドウで並べる</span></label>
+  </div>
+
+  <button id="go">開く</button>
+  <div class="hint"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> でも送信</div>
+
+  <div class="status" id="status"></div>
+
+  <div class="warn" id="popup-warn" style="display:none;">
+    <b>⚠ ポップアップがブロックされました</b><br>
+    アドレスバー右端にブロックアイコンが出ています。クリックして「<b>このサイトでは常に許可する</b>」を選んでから、もう一度押してください。
+  </div>
+
+  <div class="info">
+    <b>動作メモ</b><br>
+    ・<b>タブモード</b>: 現在のウィンドウに新規タブとして3つ開きます。<br>
+    ・<b>分割ウィンドウモード</b>: 画面を3等分して横並びに別ウィンドウとして開きます。マルチモニターの場合は現在のメインスクリーンに配置されます。<br>
+    ・Claude / ChatGPT は URL に質問が乗るので自動送信。Gemini はクリップボードにコピーされるので開いたウィンドウで <kbd>Ctrl/⌘ + V</kbd> → <kbd>Enter</kbd>。<br>
+    ・Gemini も自動化したい場合は Chrome 拡張「Gemini URL Prompt」を入れると <code>?prompt=</code> が効きます。
+  </div>
+</div>
+
+<script>
+  const btn = document.getElementById('go');
+  const ta = document.getElementById('q');
+  const status = document.getElementById('status');
+  const popupWarn = document.getElementById('popup-warn');
+
+  function fire() {
+    const text = ta.value.trim();
+    popupWarn.style.display = 'none';
+
+    if (!text) {
+      status.style.color = '#a32d2d';
+      status.textContent = '質問を入力してください';
+      return;
+    }
+    const enc = encodeURIComponent(text);
+
+    const targets = [];
+    if (document.getElementById('cb-claude').checked)
+      targets.push({ name: 'Claude', url: 'https://claude.ai/new?q=' + enc });
+    if (document.getElementById('cb-gpt').checked)
+      targets.push({ name: 'ChatGPT', url: 'https://chatgpt.com/?q=' + enc });
+    if (document.getElementById('cb-gemini').checked)
+      targets.push({ name: 'Gemini', url: 'https://gemini.google.com/app?prompt=' + enc });
+
+    if (targets.length === 0) {
+      status.style.color = '#a32d2d';
+      status.textContent = '少なくとも1つのAIを選んでください';
+      return;
+    }
+
+    const mode = document.querySelector('input[name="mode"]:checked').value;
+
+    // 重要: ユーザークリック直後に同期的に開く（awaitを挟まない）
+    const results = targets.map((t, i) => {
+      let features = '';
+      if (mode === 'split') {
+        const sw = window.screen.availWidth;
+        const sh = window.screen.availHeight;
+        const sl = window.screen.availLeft || 0;
+        const st = window.screen.availTop || 0;
+        const colW = Math.floor(sw / targets.length);
+        const left = sl + colW * i;
+        features = 'width=' + colW + ',height=' + sh + ',left=' + left + ',top=' + st;
+      }
+      const w = window.open(t.url, '_blank', features);
+      return { name: t.name, ok: w !== null && w !== undefined };
+    });
+
+    const blocked = results.filter(r => !r.ok);
+    const opened = results.filter(r => r.ok);
+
+    if (blocked.length > 0) {
+      status.style.color = '#a32d2d';
+      status.innerHTML = '開けた: ' + (opened.map(r => r.name).join(' / ') || 'なし') +
+        '<br>ブロック: ' + blocked.map(r => r.name).join(' / ');
+      popupWarn.style.display = 'block';
+    } else {
+      status.style.color = '#0a7048';
+      const label = mode === 'split' ? '分割ウィンドウで' : 'タブで';
+      status.textContent = '✓ ' + opened.length + ' つを' + label + '開きました';
+      setTimeout(() => { status.textContent = ''; }, 5000);
+    }
+
+    // クリップボードコピーは window.open の後に
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+  }
+
+  btn.addEventListener('click', fire);
+  ta.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') fire();
+  });
+</script>
+</body>
+</html>
